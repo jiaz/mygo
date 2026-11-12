@@ -250,9 +250,24 @@ func (v *view) paste(matchStyle bool) {
 	v.lockedSync()
 	a, z := v.selection() // as the sync moved it
 	v.lockedPublish()
+	spans, _, cells := keepCells(d.text, a, z, "")
+	if cells {
+		// Into a table: the cells' text goes and the cells stay, and what's
+		// pasted in a row is the text of its cell.
+		if st := d.text.ParagraphStyleAt(a); st.Row != NoRow {
+			t = cellOf(t, st)
+		}
+	}
 	caret := a + t.Len()
 	v.lockedEdit(func(e *Edit) {
-		e.Replace(a, z, t)
+		if cells {
+			for k := len(spans) - 1; k >= 0; k-- {
+				e.ReplaceString(spans[k][0], spans[k][1], "", Attributes{})
+			}
+			e.Replace(a, a, t)
+		} else {
+			e.Replace(a, z, t)
+		}
 		d.anchor, d.caret = caret, caret // where redo puts it
 	})
 	v.selAnchor, v.caret = caret, caret
