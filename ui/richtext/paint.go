@@ -21,6 +21,9 @@ func (v *view) paint(p *ui.Painter, r ui.Rect) {
 	} else {
 		v.clipped = false
 	}
+	// The blocks' elements were laid out at their heights: the text below
+	// them moves with them, in this frame.
+	resized := v.measureBlocks(r)
 	v.layout(w, h)
 	// Text scrolled partly out of the box is cut at its edges, not painted
 	// over what is around it or over the editor's border and corners:
@@ -45,6 +48,8 @@ func (v *view) paint(p *ui.Painter, r ui.Rect) {
 		}
 	}
 	v.moved()
+	v.blocksMoved(r, resized)
+	v.readHeight = false
 }
 
 // paintText paints the text of the box r, w wide inside its padding: the
@@ -88,15 +93,23 @@ func (v *view) paintText(p *ui.Painter, r ui.Rect, w float32) {
 		if a != z && a <= pe && z >= ps && (focused || v.opts.ReadOnly) {
 			from, to := v.local(i, max(a, ps)), v.local(i, min(z, pe))
 			vis := p.Visible()
-			for _, s := range v.selectionRectsIn(i, from, to, vis.Y-y, vis.Y+vis.H-y) {
-				p.Fill(ui.Rect{X: x + s.X, Y: y + s.Y, W: s.W, H: s.H}, look.Selection, 0)
+			// A block selected paints nothing of the editor's: its element
+			// knows its own shape, and shows it selected as it draws it.
+			if !pv.block {
+				for _, s := range v.selectionRectsIn(i, from, to, vis.Y-y, vis.Y+vis.H-y) {
+					p.Fill(ui.Rect{X: x + s.X, Y: y + s.Y, W: s.W, H: s.H}, look.Selection, 0)
+				}
 			}
 			if z > pe && i < len(v.paras)-1 && (len(pv.chunks) == 0 ||
 				(pv.chunks[len(pv.chunks)-1].end == v.displayLen(i) &&
 					y+pv.chunks[len(pv.chunks)-1].y <= vis.Y+vis.H &&
 					y+pv.chunks[len(pv.chunks)-1].y+pv.chunks[len(pv.chunks)-1].h >= vis.Y)) {
-				// The newline selected, as a space after the line.
+				// The newline selected, as a space after the line: a block's
+				// at its bottom, where the caret after it is.
 				cx, cy, ch := v.lastCaret(i)
+				if pv.block {
+					cy = max(0, pv.h-pv.space-ch)
+				}
 				p.Fill(ui.Rect{X: x + cx, Y: y + cy, W: look.size * 0.35, H: ch}, look.Selection, 0)
 			}
 		}
@@ -338,7 +351,7 @@ func romanNumber(n int) string {
 // box with the attachment's name.
 func (v *view) paintAttachments(p *ui.Painter, i int) {
 	objects := v.objects(i)
-	if len(objects) == 0 {
+	if len(objects) == 0 || v.paraLayout(i).block { // a block shows its element instead
 		return
 	}
 	ox, oy := v.origin(i)

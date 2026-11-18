@@ -794,6 +794,10 @@ func (v *view) caretAt(i, extra int, affinity ui.TextAffinity) (x float32, y flo
 	layout, units, l, cy := v.at(p, v.local(p, i)+extra, affinity)
 	r := layout.CaretAt(ui.TextCaretPosition{Index: units[l], Affinity: affinity})
 	ox, oy := v.origin(p)
+	if pv := v.paraLayout(p); pv.block && l > 0 {
+		// After a block, at its bottom corner: before it, at its top.
+		r.Y = max(0, pv.h-pv.space-r.H)
+	}
 	return ox + r.X, oy + float64(cy+r.Y), r.H
 }
 
